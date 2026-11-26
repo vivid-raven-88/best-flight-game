@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora Valley — Ring Run</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #0a1220; height: 100%; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #stage { position: relative; width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center; }
+  #game { width: min(100vw, 177.78vh); height: min(100vh, 56.25vw);
+    display: block; background: #16264f; }
+  .panel { position: absolute; background: rgba(8, 16, 32, 0.58);
+    border: 2px solid rgba(120, 220, 255, 0.35); border-radius: 10px;
+    color: #dff6ff; padding: 8px 14px; backdrop-filter: blur(2px); }
+  .panel .label { font-size: 11px; letter-spacing: 0.18em; color: #9fd8f0;
+    text-transform: uppercase; }
+  .panel .big { font-size: 34px; font-weight: 700; line-height: 1.05;
+    color: #ffffff; text-shadow: 0 0 12px rgba(120, 220, 255, 0.55); }
+  .panel .sub { font-size: 13px; color: #bfe6f7; }
+  #hud-alt-box { top: 14px; left: 14px; min-width: 170px; }
+  #hud-spd-box { top: 14px; right: 14px; min-width: 170px; text-align: right; }
+  #hud-compass-box { top: 14px; left: 50%; transform: translateX(-50%);
+    width: 300px; text-align: center; overflow: hidden; padding: 8px 0 6px; }
+  #hud-hdg { font-size: 22px; font-weight: 700; color: #ffffff; }
+  #hud-compass-strip { overflow: hidden; white-space: nowrap; height: 20px;
+    margin-top: 2px; }
+  #hud-compass { display: inline-block; white-space: nowrap; }
+  #hud-compass .tick { display: inline-block; width: 46px; text-align: center;
+    font-size: 12px; color: #8fb8cc; }
+  #hud-compass .tick.major { color: #ffffff; font-weight: 700; font-size: 14px; }
+  #hud-fuel-box { bottom: 14px; left: 14px; min-width: 240px; }
+  #hud-score-box { bottom: 14px; right: 14px; min-width: 200px; text-align: right; }
+  .bar { height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.16);
+    overflow: hidden; margin-top: 4px; }
+  .bar > div { height: 100%; border-radius: 6px; }
+  #hud-fuel-fill { width: 100%; background: #37d67a; }
+  #hud-thr-fill { width: 60%; background: #ffb020; }
+  #hud-msg { position: absolute; top: 92px; left: 50%; transform: translateX(-50%);
+    background: rgba(8, 16, 32, 0.66); color: #ffe9a8; border: 1px solid rgba(255, 176, 32, 0.5);
+    border-radius: 8px; padding: 7px 16px; font-size: 16px; font-weight: 600;
+    transition: opacity 0.4s; white-space: nowrap; }
+  .overlay { position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: rgba(6, 12, 24, 0.62); color: #eef7ff; padding: 20px; }
+  .overlay.hidden { display: none; }
+  .overlay h1 { font-size: 64px; letter-spacing: 0.08em; color: #ffffff;
+    text-shadow: 0 0 24px rgba(120, 220, 255, 0.7); }
+  .overlay h2 { font-size: 26px; color: #ffb020; letter-spacing: 0.22em;
+    margin-top: 4px; text-transform: uppercase; }
+  .overlay p { font-size: 18px; line-height: 1.55; max-width: 640px; margin-top: 16px;
+    color: #cfe8f5; }
+  .overlay .controls { margin-top: 18px; font-size: 16px; line-height: 1.9;
+    background: rgba(8, 16, 32, 0.7); border: 1px solid rgba(120, 220, 255, 0.3);
+    border-radius: 10px; padding: 12px 26px; text-align: left; }
+  .overlay .controls b { color: #ffffff; }
+  .overlay .cta { margin-top: 22px; font-size: 20px; font-weight: 700; color: #ffffff;
+    background: #1f8a70; border-radius: 10px; padding: 12px 28px;
+    box-shadow: 0 0 22px rgba(31, 138, 112, 0.7); }
+  .overlay .score-line { font-size: 34px; font-weight: 700; color: #ffffff; margin-top: 14px; }
+  .overlay .detail-line { font-size: 17px; color: #bfe6f7; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div class="panel" id="hud-alt-box">
+    <div class="label">Altitude</div>
+    <div class="big"><span id="hud-alt">0</span> <span style="font-size:18px">ft</span></div>
+    <div class="sub" id="hud-vsi">+0 fpm</div>
+  </div>
+
+  <div class="panel" id="hud-compass-box">
+    <div id="hud-hdg">090° E</div>
+    <div id="hud-compass-strip"><div id="hud-compass"></div></div>
+  </div>
+
+  <div class="panel" id="hud-spd-box">
+    <div class="label">Speed</div>
+    <div class="big"><span id="hud-spd">0</span> <span style="font-size:18px">kts</span></div>
+    <div class="sub">Throttle</div>
+    <div class="bar"><div id="hud-thr-fill"></div></div>
+  </div>
+
+  <div class="panel" id="hud-fuel-box">
+    <div class="label">Fuel — <span id="hud-fuel-num">100%</span> &nbsp;·&nbsp; Rings <span id="hud-rings">0 / 8</span></div>
+    <div class="bar"><div id="hud-fuel-fill"></div></div>
+  </div>
+
+  <div class="panel" id="hud-score-box">
+    <div class="label">Score</div>
+    <div class="big" id="hud-score">0</div>
+    <div class="sub">Time <span id="hud-time">0:00</span></div>
+  </div>
+
+  <div id="hud-msg" style="opacity:0"></div>
+
+  <div class="overlay" id="ov-title">
+    <h1>AURORA VALLEY</h1>
+    <h2>Ring Run &middot; Kestrel K-2</h2>
+    <p>Fly the little Kestrel down the dawn valley, thread all eight glowing rings,
+      then bring her home to the strip. Every ring is worth 100 points and a splash
+      of fuel. Mind the hills — the valley does not forgive a low pass.</p>
+    <div class="controls">
+      <b>&uarr; / &darr;</b> climb &amp; descend &nbsp;&middot;&nbsp; <b>&larr; / &rarr;</b> bank &amp; turn<br>
+      <b>W / S</b> or <b>Shift / Ctrl</b> throttle &nbsp;&middot;&nbsp; <b>Mouse</b> steer, <b>wheel</b> throttle<br>
+      <b>P</b> pause &nbsp;&middot;&nbsp; <b>M</b> mute &nbsp;&middot;&nbsp; <b>Enter</b> fly
+    </div>
+    <div class="cta">Press ENTER or click to fly</div>
+  </div>
+
+  <div class="overlay hidden" id="ov-win">
+    <h1>MISSION COMPLETE</h1>
+    <h2>Aurora Valley &middot; Ring Run</h2>
+    <div class="score-line">Score <span id="win-score">0</span></div>
+    <div class="detail-line" id="win-detail"></div>
+    <div class="cta">Press ENTER to fly again</div>
+  </div>
+
+  <div class="overlay hidden" id="ov-crash">
+    <h1 style="color:#ffb3ab">CRASHED</h1>
+    <h2 style="color:#ff8a7a">Kestrel K-2 is down</h2>
+    <p id="crash-reason"></p>
+    <div class="detail-line" id="crash-score"></div>
+    <div class="cta">Press ENTER to try again</div>
+  </div>
+
+  <div class="overlay hidden" id="ov-pause">
+    <h1>PAUSED</h1>
+    <p>Press P or click to keep flying.</p>
+  </div>
+</div>
+<script src="./src/config.js"></script>
+<script src="./src/random.js"></script>
+<script src="./src/world.js"></script>
+<script src="./src/input.js"></script>
+<script src="./src/audio.js"></script>
+<script src="./src/plane.js"></script>
+<script src="./src/render.js"></script>
+<script src="./src/hud.js"></script>
+<script src="./src/main.js"></script>
+</body>
+</html>
